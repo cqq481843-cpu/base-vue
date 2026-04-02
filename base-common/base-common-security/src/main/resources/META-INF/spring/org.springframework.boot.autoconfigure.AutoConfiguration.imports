@@ -1,0 +1,2 @@
+com.base.common.security.auth.StpInterfaceImpl
+com.base.common.security.filter.GlobalAuthFilter

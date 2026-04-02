@@ -1,0 +1,197 @@
+server:
+  port: 9000
+spring:
+  application:
+    name: base-vue
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost/base_vue?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+    druid: # 初始化大小，最小，最大
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      # 获取连接等待超时的时间 (毫秒)
+      max-wait: 60000
+      # 间隔多久才进行一次检测，检测需要关闭的空闲连接 (毫秒)
+      time-between-eviction-runs-millis: 60000
+      # 一个连接在池中最小生存的时间 (毫秒)
+      min-evictable-idle-time-millis: 300000
+      # 验证连接是否有效的 SQL
+      validation-query: SELECT 1
+      # 申请连接时执行 validationQuery 检测连接是否有效，做了这个配置会降低性能
+      test-on-borrow: false
+      # 归还连接时执行 validationQuery 检测连接是否有效
+      test-on-return: false
+      # 建议配置为 true，不影响性能，并且保证安全性
+      test-while-idle: true
+      # 是否缓存 PreparedStatement (MySQL 建议关闭，Oracle 建议开启)
+      pool-prepared-statements: false
+      # 监控过滤器：stat(监控), wall(防火墙), log4j2(日志)
+      filters: stat,wall
+      # --- 合并慢 SQL 监控 ---
+      filter:
+        stat:
+          # 超过 2000ms (2秒) 视为慢 SQL
+          slow-sql-millis: 2000
+          log-slow-sql: true
+          # 合并 SQL (如 select * from user where id = 1 和 id = 2 会被合并统计)
+          merge-sql: true
+        wall:
+          config:
+            # 允许执行多条 SQL (批量更新时需要)
+            multi-statement-allow: true
+            # --- 开启监控页面 (StatViewServlet) ---
+      stat-view-servlet:
+        enabled: true           # 开关，默认 false
+        url-pattern: /druid/* # 访问路径
+        login-username: admin   # 账号
+        login-password: 123456     # 密码
+        allow: ""               # IP白名单 (空表示允许所有，"127.0.0.1"表示只允许本机)
+        # deny: 192.168.1.100   # IP黑名单
+
+      # --- 开启 Web 采集 (WebStatFilter) ---
+      web-stat-filter:
+        enabled: true
+        url-pattern: /*
+        exclusions: "*.js,*.gif,*.jpg,*.png,*.css,*.ico,/druid/*" # 排除静态资源
+
+# --- MyBatis-Plus 配置 ---
+mybatis-plus:
+  # 1. 映射文件位置 (如果你的 XML 写在 resources/mapper 下)
+  mapper-locations: classpath*:mapper/**/*.xml
+  # 3. 核心配置
+  configuration:
+    # 开启驼峰命名转换 (user_name -> userName)
+    map-underscore-to-camel-case: true
+    # 是否开启二级缓存（默认true，通常关闭）
+    cache-enabled: false
+    # 配置日志实现 (开发环境用 STDOUT_LOGGING 查看 SQL，生产环境建议关闭或用 impl)
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      # 1. 告诉 MP 你的逻辑删除字段叫什么名字
+      logic-delete-field: delFlag
+      # 2. 代表“已删除”的值
+      logic-delete-value: 2
+      # 3. 代表“未删除”的值
+      logic-not-delete-value: 0
+  type-enums-package: com.base.common.core.enums
+
+
+sa-token:
+  # ============================== 1. 核心底座：凭证与生命周期 ==============================
+
+  # 凭证名称 (前端 HTTP Header 传参 Key，标准规范使用 Authorization)
+  token-name: Authorization
+
+  # 绝对有效期 (秒)：2592000 = 30天。到达此时间必定掉线，防止 Token 永久有效带来的安全隐患。
+  timeout: 2592000
+
+  # 临时有效期/最低活跃频率 (秒)：7200 = 2小时。核心防挂机机制！2小时未操作自动冻结。
+  active-timeout: 7200
+
+  # 动态 activeTimeout：必须 true！开启后延迟刷新 Redis 活跃时间，极大降低微服务高并发写 Redis 的 I/O 开销。
+  dynamic-active-timeout: true
+
+  # Token 风格：放弃短小的 uuid，采用 random-64 高熵随机串。
+  # 在不使用 JWT 的情况下，凭证全靠碰撞猜解，64位随机串能将爆破难度提升至极高防御级别。
+  token-style: random-64
+
+  # 自动续签：必须 true！用户活跃期间自动重置 Redis 中的 TTL，实现“无感续命”。
+  auto-renew: true
+
+  # ============================== 2. 行为风控：并发与设备管理 ==============================
+
+  # 允许并发登录：true (允许 PC 和 App 同时在线)
+  is-concurrent: true
+
+  # 共享 Token：绝对设为 false！
+  # 企业级刚需：不共享 Token 才能保证每次登录拥有独立会话，从而实现“精确踢下线指定设备”而不误伤其他端。
+  is-share: false
+
+  # 同端互顶策略：CURR_DEVICE_TYPE (同设备类型互顶，例如新 PC 登录挤掉老 PC，保留手机端)
+  replaced-range: CURR_DEVICE_TYPE
+
+  # 最大登录阈值：限制为 3。防止账号被盗后，黑客写脚本无限生成合法 Token 榨干 Redis 内存。
+  max-login-count: 3
+
+  # 溢出下线策略：KICKOUT。溢出后在 Redis 打踢出标记，前端会收到 401 明确提示“您已被挤下线”，而非莫名其妙的失效。
+  overflow-logout-mode: KICKOUT
+
+  # Token 生成重试次数：12 足矣，防止极端并发下产生重复 Token 导致死循环。
+  max-try-times: 12
+
+  # ============================== 3. 架构解耦：绝对前后端分离 ==============================
+
+  # 从 Header 读取：必须 true！分离架构下唯一的合法凭证通道。
+  is-read-header: true
+
+  # 从 Body/Cookie 读取：绝对设为 false！
+  # 企业级安全红线：关闭 Cookie 彻底免疫 CSRF 攻击，避开跨域携带灾难；关闭 Body 保持 RESTful 接口纯洁性。
+  is-read-cookie: false
+  is-read-body: false
+  is-lasting-cookie: false
+
+  # 自动写入 Response Header：设为 false。
+  # 规范要求：后端拦截器不去动响应头，统一在 Controller 手动获取 Token 并包装入 Result<T> JSON 响应体返回给前端。
+  is-write-header: false
+
+  # 凭证前缀：配合 OAuth2 标准规范，前端传参需带前缀，例如 "Authorization: Bearer xxxxx"
+  token-prefix: Bearer
+  cookie-auto-fill-prefix: false
+
+  # ============================== 4. 内存优化：Redis 极简存储 ==============================
+
+  # 注销范围：TOKEN。前端点击退出，只清空当前这一个浏览器的会话，不影响该用户的手机端。
+  logout-range: TOKEN
+
+  # 注销连带清理：必须 false！用户登出时，缓存在 Redis 里的专属 Token-Session 必须同步销毁，严防内存泄漏。
+  is-logout-keep-token-session: false
+
+  # 懒加载 Token-Session：必须 false！
+  # 绝不预先占用 Redis 内存，只有在代码中明确调用 getTokenSession() 时才向 Redis 申请内存。
+  right-now-create-token-session: false
+
+  # 会话防伪校验：必须 true！防止拿着非法 Token 去强行触发获取 Session 从而恶意消耗 Redis 内存。
+  token-session-check-login: true
+
+  # 冻结操作权保留：false。被冻结的账号没有任何操作权利。
+  is-logout-keep-freeze-ops: false
+  data-refresh-period: 30
+
+  # ============================== 5. 微服务内网安全与高级集成 ==============================
+
+  # 内网同源调用校验 (Same-Token)：极度建议 true！
+  # 这是微服务防绕过直连的核心。配合 Feign 拦截器，保证内部接口只有“内网兄弟服务”能调，外部伪造直接拦截。
+  check-same-token: false
+  same-token-timeout: 86400
+  # ============================== 6. 运维与日志控制 ==============================
+
+  # 启动字符画：false，保持云原生环境/Docker 容器启动日志清爽。
+  is-print: false
+
+  # 核心动作日志：true。打印登录、注销、踢人等核心行为，供 ELK 日志中心采集，方便排查客诉和安全溯源。
+  is-log: true
+  log-level: info
+  log-level-int: 3
+  is-color-log: true
+
+langchain4j:
+  ollama:
+    # 1. 供普通同步接口使用的模型配置 (返回 String)
+    chat-model:
+      base-url: http://localhost:11434
+      model-name: deepseek-r1:8b
+      log-requests: true
+      log-responses: true
+      timeout: 120s
+    # 2. 供流式接口使用的模型配置 (返回 Flux 或 TokenStream)
+    streaming-chat-model:
+      base-url: http://localhost:11434
+      model-name: deepseek-r1:8b
+      log-requests: true
+      log-responses: true
+      timeout: 120s # 流式加载也需要防超时
